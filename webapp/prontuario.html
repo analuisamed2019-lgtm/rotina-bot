@@ -541,7 +541,7 @@ function fixShape(){
  const d=DEF();
  for(const k of KEYS) if(S[k]==null||typeof S[k]!==typeof d[k]) S[k]=d[k];
  S.settings.types=Object.assign(JSON.parse(JSON.stringify(DEF_TYPES)),S.settings.types||{});
- S.settings.rates=Object.assign({tutora:2200,porta:2000},S.settings.rates||{});
+ S.settings.rates=Object.assign({tutora:2200,porta:2000},S.settings.rates||{});if(!(S.settings.rates.enfermaria>0))S.settings.rates.enfermaria=S.settings.rates.tutora;
  if(!Array.isArray(S.settings.places))S.settings.places=[{id:'ps',name:'Pronto-socorro',c:'#e5484d'},{id:'enf',name:'Enfermaria',c:'#3b82f6'}];
  for(const k of ['exp','fixed','inv']) if(!Array.isArray(S.money[k])) S.money[k]=[];
  for(const k of ['vip','mute'])if(!Array.isArray(S.mail[k]))S.mail[k]=[];
@@ -722,7 +722,10 @@ const shiftRate=s=>s.v12!=null?s.v12:(S.settings.rates[s.kind]||0);
 const shiftValue=s=>Math.round(shiftHours(s)*shiftRate(s)/12*100)/100;
 function shiftEnd(s){const d=P(s.date);if(shiftCross(s))d.setDate(d.getDate()+1);const m=toMin(s.end);d.setHours(Math.floor(m/60),m%60,0,0);return d}
 const shiftDone=s=>shiftEnd(s)<new Date();
-const kindName=k=>k==='porta'?'Porta':'Tutora';
+const KINDS=[['tutora','Tutora','T'],['porta','Porta','P'],['enfermaria','Enfermaria','E']];
+const kindName=k=>(KINDS.find(x=>x[0]===k)||KINDS[0])[1];
+const kindAbbr=k=>(KINDS.find(x=>x[0]===k)||KINDS[0])[2];
+const kindOpts=(sel,withRate)=>KINDS.map(([k,n])=>`<option value="${k}" ${k===sel?'selected':''}>${n}${withRate?' · '+brl0(S.settings.rates[k]||0)+'/12 h':''}</option>`).join('');
 let memo={};
 function itemsOn(ds){
  if(memo['i'+ds])return memo['i'+ds];
@@ -876,7 +879,7 @@ function ruleForm(r){
   <label class="field"><span>Dia</span><select class="in" id="rfWd">${['segunda','terça','quarta','quinta','sexta','sábado','domingo'].map((n,i)=>`<option value="${i}" ${ruleWd(o)===i?'selected':''}>${n}</option>`).join('')}</select></label></div>
   <div class="grid2"><label class="field"><span>Início</span><input class="in" type="time" id="rfT0" value="${o.t0}" required></label><label class="field"><span>Fim</span><input class="in" type="time" id="rfT1" value="${o.t1}" required></label></div>
   <label class="field"><span>Local</span><select class="in" id="rfPlace">${placeOpts(o.place||'')}</select></label>
-  <label class="field"><span>Tipo</span><select class="in" id="rfKind"><option value="tutora" ${o.kind==='tutora'?'selected':''}>Tutora</option><option value="porta" ${o.kind==='porta'?'selected':''}>Porta</option></select></label>
+  <label class="field"><span>Tipo</span><select class="in" id="rfKind">${kindOpts(o.kind)}</select></label>
   <p class="tiny faint" style="margin:0">${r?'A mudança vale de hoje em diante; plantões passados ficam como estão.':'Os plantões são criados nas semanas ímpares ou pares do calendário pelos próximos 6 meses e renovados sozinhos.'}</p>
   <div class="btns"><button class="btn pri">Salvar</button>${r?`<button type="button" class="btn danger" data-a="endRule" data-id="${r.id}">Encerrar (mantém os passados)</button>`:''}</div></form>`);
 }
@@ -1065,11 +1068,11 @@ function cShiftCal(){const m=shM,start=monday(m+'-01'),t=today();let cells='',n=
  for(let i=0;i<42;i++){const ds=addD(start,i);if(i>=35&&ym(ds)!==m)break;const out=ym(ds)!==m;
   const l=out?[]:S.shifts.filter(x=>x.date===ds).sort((a,b)=>a.start.localeCompare(b.start));
   for(const x of l){n++;hrs+=shiftHours(x);val+=shiftValue(x)}
-  const lab=l.map(x=>`${x.kind==='porta'?'P':'T'} ${+x.start.slice(0,2)}–${+x.end.slice(0,2)}`).join(' ');for(const x of l){const pl=placeOf(x);if(pl)usedPl[pl.id]=pl}
+  const lab=l.map(x=>`${kindAbbr(x.kind)} ${+x.start.slice(0,2)}–${+x.end.slice(0,2)}`).join(' ');for(const x of l){const pl=placeOf(x);if(pl)usedPl[pl.id]=pl}
   cells+=`<button class="${out?'out':''} ${l.length?'on':''} ${ds<t?'past':''} ${ds===t?'today':''}"${l.length?` style="--sh:${shiftColor(l[0])}${l.length>1&&shiftColor(l[1])!==shiftColor(l[0])?`;background:linear-gradient(135deg,color-mix(in srgb,${shiftColor(l[0])} 22%,var(--surface)) 50%,color-mix(in srgb,${shiftColor(l[1])} 22%,var(--surface)) 50%)`:''}"`:''} ${out?'tabindex="-1" aria-hidden="true"':`data-a="shiftDay" data-ds="${ds}" aria-label="${dLong(ds)}${l.length?', editar plantão '+l.map(x=>kindName(x.kind)+' '+hm(x.start)+' a '+hm(x.end)).join(', '):''}"`}><span class="num">${P(ds).getDate()}</span>${l.length?`<small>${lab}</small>`:''}</button>`}
  return `<section class="card" aria-label="Plantões do mês" style="--sh:${T('plantao').c}"><div class="mc-h"><b>Plantões · ${MOL[+m.slice(5)-1]}</b><div class="wk-nav"><button class="icon-btn" data-a="shM" data-v="-1" aria-label="Mês anterior">${ico('l')}</button><button class="icon-btn" data-a="shM" data-v="1" aria-label="Próximo mês">${ico('r')}</button></div></div>
  <div class="mc shc">${['seg','ter','qua','qui','sex','sáb','dom'].map(w=>`<span class="wd">${w}</span>`).join('')}${cells}</div>
- <div class="legend" style="justify-content:space-between"><span><b class="num">${n}</b>&nbsp;plantões · ${Math.round(hrs)} h</span><span class="num">${brl0(val)}</span></div>${Object.values(usedPl).length?`<div class="legend" style="margin-top:4px">${Object.values(usedPl).map(p=>`<span><i style="background:${p.c}"></i>${h(p.name)}</span>`).join('')}</div>`:''}<p class="tiny faint" style="margin:2px 0 0">T = Tutora · P = Porta · toque num dia para editar ou adicionar plantão · <button class="link" data-a="places">cores dos locais</button></p></section>`}
+ <div class="legend" style="justify-content:space-between"><span><b class="num">${n}</b>&nbsp;plantões · ${Math.round(hrs)} h</span><span class="num">${brl0(val)}</span></div>${Object.values(usedPl).length?`<div class="legend" style="margin-top:4px">${Object.values(usedPl).map(p=>`<span><i style="background:${p.c}"></i>${h(p.name)}</span>`).join('')}</div>`:''}<p class="tiny faint" style="margin:2px 0 0">T = Tutora · P = Porta · E = Enfermaria · toque num dia para editar ou adicionar plantão · <button class="link" data-a="places">cores dos locais</button></p></section>`}
 function cCal(){
  const first=P(calM+'-01');const start=monday(ymd(first));const t=today();const wkEnd=addD(wk,6);
  let cells='';
@@ -1435,12 +1438,12 @@ function quickConflicts(q){if(q.endDate){const sh=shiftsIn(q.date,q.endDate);ret
 // texto com "plantão" vira plantão de verdade (com valor), não tarefa: "plantão porta sábado 7 às 19", "plantão noturno dia 30", "plantão toda sexta"
 function parseShiftText(raw){
  if(!/plant[aã]o|plant[oõ]es/i.test(raw||''))return null;
- let txt=String(raw).replace(/\b(tutora|tutor|porta)\b/ig,' ').replace(/\bnotur(no|na)\b/ig,' ');
+ let txt=String(raw).replace(/\b(tutora|tutor|porta|enfermaria)\b/ig,' ').replace(/\bnotur(no|na)\b/ig,' ');
  // horário "7 às 19", "11-21", "7h às 19h" (sem confundir com datas como "18 a 21/11" ou "dia 5")
  let t0='',t1='';{const m=txt.match(/(?<![\d\/]|dia\s)(\d{1,2})(?:[:h](\d{2})|h)?\s*(?:às|as|a|até|ate|-|–)\s*(\d{1,2})(?:[:h](\d{2})|h)?(?![\d\/])/i);
   if(m&&+m[1]<24&&+m[3]<24){t0=pad(+m[1])+':'+(m[2]||'00');t1=pad(+m[3])+':'+(m[4]||'00');txt=txt.replace(m[0],' ')}}
  const q=parseQuick(txt);
- const kind=/\bporta\b/i.test(raw)?'porta':'tutora';let start=t0||q.time,end=t0?t1:q.end;
+ const kind=/\bporta\b/i.test(raw)?'porta':/enfermaria/i.test(raw)?'enfermaria':'tutora';let start=t0||q.time,end=t0?t1:q.end;
  if(!start){if(/notur|\bnoite\b/i.test(raw)){start='19:00';end='07:00'}else{start='07:00';end='19:00'}}
  else if(!end){const hh=(raw.match(/(\d{1,2})\s*(?:h|horas)\s*(?:de\s+)?(?:plant|dura)/i)||raw.match(/\bde\s+(\d{1,2})\s*(?:h|horas)\b/i)||[])[1];const e=(toMin(start)+(hh?+hh:12)*60)%1440;end=m2t(e)}
  const rec=['weekly','odd','even'].includes(q.rec)?q.rec:'none';
@@ -1641,8 +1644,8 @@ function cFitHome(){return `<section class="card" aria-label="Encaixar uma ativi
 let CMD=null;
 const OPS_DOC=`Operações (use só estas; datas AAAA-MM-DD; horas HH:MM; weekday 0=domingo … 6=sábado; weeks: "all" toda semana, "odd" semanas ímpares, "even" semanas pares do calendário ISO):
 {"op":"end_fixed_shift","id":"<id do plantão fixo>","from":"data a partir da qual deixa de existir"}
-{"op":"add_fixed_shift","weekday":5,"weeks":"all","start":"07:00","end":"19:00","kind":"tutora|porta","from":"data de início"}
-{"op":"add_shift","date":"…","start":"…","end":"…","kind":"tutora|porta"}
+{"op":"add_fixed_shift","weekday":5,"weeks":"all","start":"07:00","end":"19:00","kind":"tutora|porta|enfermaria","from":"data de início"}
+{"op":"add_shift","date":"…","start":"…","end":"…","kind":"tutora|porta|enfermaria"}
 {"op":"delete_shift","id":"<id do plantão avulso>"}
 {"op":"add_task","title":"…","type":"pessoal|estudo|academia|yoga|lembrete","date":"…","end_date":"(opcional: último dia, para atividades de vários dias como viagem)","time":"","end":"","fixed":true}
 {"op":"move_task","id":"…","date":"…","time":""}
@@ -1650,7 +1653,7 @@ const OPS_DOC=`Operações (use só estas; datas AAAA-MM-DD; horas HH:MM; weekda
 {"op":"add_series","title":"…","type":"pessoal|estudo|academia|yoga","weekday":4,"weeks":"all|odd|even","time":"16:00","end":"","from":"…"}
 {"op":"end_series","id":"…","from":"…"}
 {"op":"skip_day","id":"<id da série>","date":"…"}
-{"op":"set_rate","kind":"tutora|porta","value12h":2200}
+{"op":"set_rate","kind":"tutora|porta|enfermaria","value12h":2200}
 {"op":"set_study","date":"… (hoje ou passado)","hours":5.5}
 {"op":"set_energy","date":"… (hoje ou passado)","morning":1-5 ou null,"night":1-5 ou null,"tags":["sono ruim",…] (opcional; só destas: plantão, plantão noturno, sono ruim, dormi bem, estudo pesado, treinei, dia leve, estresse)}`;
 function cmdContext(){const t=today(),L=[];
@@ -1676,8 +1679,8 @@ function cmdDescribe(o){const t=today();
  const wk=w=>w==='odd'?'de semana ímpar':w==='even'?'de semana par':'';const wdn=n=>WDL[+n]||'?';
  switch(o.op){
   case 'end_fixed_shift':{const r=R(o.id);if(!r||!okD(o.from))return null;const n=S.shifts.filter(x=>x.rule===r.id&&x.date>=o.from&&!shiftDone(x)).length;return `Encerrar plantão fixo: ${ruleLabel(r)} (${r.par==='all'?'toda semana':r.par==='odd'?'semanas ímpares':'semanas pares'}) a partir de ${dLabel(o.from)} · remove ${n} plantão(ões) da agenda`}
-  case 'add_fixed_shift':{if(!(o.weekday>=0&&o.weekday<=6)||!okD(o.from)||!okT(o.start)||!okT(o.end)||!o.start||!o.end||!['tutora','porta'].includes(o.kind))return null;const w=o.weeks||'all';const f=firstWd(o.from,+o.weekday,w);return f?`Novo plantão fixo: toda ${wdn(o.weekday)} ${wk(w)} · ${kindName(o.kind)} ${hm(o.start)}–${hm(o.end)} · começa ${dLabel(f)}`:null}
-  case 'add_shift':return okD(o.date)&&o.start&&o.end&&['tutora','porta'].includes(o.kind)?`Novo plantão: ${dLabel(o.date)} · ${kindName(o.kind)} ${hm(o.start)}–${hm(o.end)}`:null;
+  case 'add_fixed_shift':{if(!(o.weekday>=0&&o.weekday<=6)||!okD(o.from)||!okT(o.start)||!okT(o.end)||!o.start||!o.end||!['tutora','porta','enfermaria'].includes(o.kind))return null;const w=o.weeks||'all';const f=firstWd(o.from,+o.weekday,w);return f?`Novo plantão fixo: toda ${wdn(o.weekday)} ${wk(w)} · ${kindName(o.kind)} ${hm(o.start)}–${hm(o.end)} · começa ${dLabel(f)}`:null}
+  case 'add_shift':return okD(o.date)&&o.start&&o.end&&['tutora','porta','enfermaria'].includes(o.kind)?`Novo plantão: ${dLabel(o.date)} · ${kindName(o.kind)} ${hm(o.start)}–${hm(o.end)}`:null;
   case 'delete_shift':{const x=SH(o.id);return x?`Excluir plantão: ${dLabel(x.date)} · ${kindName(x.kind)} ${hm(x.start)}–${hm(x.end)}`:null}
   case 'set_study':return okD(o.date)&&o.date<=today()&&o.hours>=0&&o.hours<=16?`Horas de estudo em ${dLabel(o.date)}: ${fh1(+o.hours)}`:null;
   case 'set_energy':{const ok=v=>v==null||(v>=1&&v<=5);if(!okD(o.date)||o.date>today()||!ok(o.morning)||!ok(o.night)||(o.morning==null&&o.night==null&&!(o.tags||[]).length))return null;return `Energia de ${dLabel(o.date)}: ${o.morning!=null?'manhã '+o.morning:''}${o.morning!=null&&o.night!=null?', ':''}${o.night!=null?'noite '+o.night:''}${(o.tags||[]).length?' · '+o.tags.filter(g=>TAGS.includes(g)).join(', '):''}`}
@@ -1687,7 +1690,7 @@ function cmdDescribe(o){const t=today();
   case 'add_series':{if(!o.title||!(o.weekday>=0&&o.weekday<=6)||!okD(o.from)||!okT(o.time))return null;const w=o.weeks||'all';const f=firstWd(o.from,+o.weekday,w);return f?`Nova repetição: ${o.title} · toda ${wdn(o.weekday)} ${wk(w)}${o.time?' '+hm(o.time):''}${o.end?'–'+hm(o.end):''} · começa ${dLabel(f)}`:null}
   case 'end_series':{const r=SE(o.id);return r&&okD(o.from)?`Encerrar repetição: ${r.title} (${REC[r.rule]}) a partir de ${dLabel(o.from)}`:null}
   case 'skip_day':{const r=SE(o.id);return r&&okD(o.date)&&occurs(r,o.date)?`Pular: ${r.title} em ${dLabel(o.date)}`:null}
-  case 'set_rate':return ['tutora','porta'].includes(o.kind)&&o.value12h>0?`Valor do plantão ${kindName(o.kind)}: ${brl(o.value12h)} por 12 h (plantões novos)`:null;
+  case 'set_rate':return ['tutora','porta','enfermaria'].includes(o.kind)&&o.value12h>0?`Valor do plantão ${kindName(o.kind)}: ${brl(o.value12h)} por 12 h (plantões novos)`:null;
  }return null}
 function cmdApply(o){
  switch(o.op){
@@ -1882,7 +1885,7 @@ function shiftForm(s,ds){
  const o=s||{date:ds||today(),start:'07:00',end:'19:00',kind:'tutora'};
  sheet(s?'Editar plantão':'Novo plantão',`<form class="sh-b" data-f="shift" data-id="${s?s.id:''}">
   <div class="grid2"><label class="field"><span>Data de início</span><input class="in" type="date" id="sfDate" value="${o.date}" required data-calc></label>
-  <label class="field"><span>Tipo</span><select class="in" id="sfKind" data-calc><option value="tutora" ${o.kind==='tutora'?'selected':''}>Tutora · ${brl0(S.settings.rates.tutora)}/12 h</option><option value="porta" ${o.kind==='porta'?'selected':''}>Porta · ${brl0(S.settings.rates.porta)}/12 h</option></select></label></div>
+  <label class="field"><span>Tipo</span><select class="in" id="sfKind" data-calc>${kindOpts(o.kind,true)}</select></label></div>
   <div class="grid2"><label class="field"><span>Início</span><input class="in" type="time" id="sfStart" value="${o.start}" required data-calc></label>
   <label class="field"><span>Fim</span><input class="in" type="time" id="sfEnd" value="${o.end}" required data-calc></label></div>
   <label class="field"><span>Local <button type="button" class="link" data-a="places">editar locais e cores</button></span><select class="in" id="sfPlace">${placeOpts(o.place||'')}</select></label>
@@ -2034,7 +2037,7 @@ function settingsSheet(){
  const A=S.series.filter(s=>s.rule==='odd'),B=S.series.filter(s=>s.rule==='even'),O=S.series.filter(s=>s.rule!=='odd'&&s.rule!=='even');
  sheet('Ajustes',`<div class="sh-sec"><h4>Tema</h4><div class="seg" role="group" aria-label="Tema">${[['system','Sistema'],['light','Claro'],['dark','Escuro']].map(([k,l])=>`<button data-a="theme" data-v="${k}" aria-pressed="${th===k}">${l}</button>`).join('')}</div></div>
  <div class="sh-sec"><h4>Cores por tipo</h4><div class="colors">${Object.keys(S.settings.types).map(k=>`<label><input type="color" value="${T(k).c}" data-color="${k}" aria-label="Cor de ${h(T(k).n)}">${h(T(k).n)}</label>`).join('')}</div></div>
- <form class="sh-sec" data-f="rates"><h4>Valor do plantão (por 12 h)</h4><div class="grid2"><label class="field"><span>Tutora · R$/12 h</span><input class="in" id="rtT" inputmode="decimal" value="${String(S.settings.rates.tutora).replace('.',',')}"></label><label class="field"><span>Porta · R$/12 h</span><input class="in" id="rtP" inputmode="decimal" value="${String(S.settings.rates.porta).replace('.',',')}"></label></div><p class="tiny faint" style="margin:0">Tutora ${brl(S.settings.rates.tutora/12)}/h · Porta ${brl(S.settings.rates.porta/12)}/h. Vale para plantões novos; os já cadastrados mantêm o valor.</p><div class="btns"><button class="btn pri">Salvar valores</button></div></form>
+ <form class="sh-sec" data-f="rates"><h4>Valor do plantão (por 12 h)</h4><div class="grid2"><label class="field"><span>Tutora · R$/12 h</span><input class="in" id="rtT" inputmode="decimal" value="${String(S.settings.rates.tutora).replace('.',',')}"></label><label class="field"><span>Porta · R$/12 h</span><input class="in" id="rtP" inputmode="decimal" value="${String(S.settings.rates.porta).replace('.',',')}"></label><label class="field"><span>Enfermaria · R$/12 h</span><input class="in" id="rtE" inputmode="decimal" value="${String(S.settings.rates.enfermaria).replace('.',',')}"></label></div><p class="tiny faint" style="margin:0">Tutora ${brl(S.settings.rates.tutora/12)}/h · Porta ${brl(S.settings.rates.porta/12)}/h. Vale para plantões novos; os já cadastrados mantêm o valor.</p><div class="btns"><button class="btn pri">Salvar valores</button></div></form>
  <div class="sh-sec"><h4>Treinos · semanas ímpares</h4><ul class="lst">${A.map(ser).join('')||'<li class="empty">Nenhum</li>'}</ul></div>
  <div class="sh-sec"><h4>Treinos · semanas pares</h4><ul class="lst">${B.map(ser).join('')||'<li class="empty">Nenhum</li>'}</ul><p class="tiny faint" style="margin:0">Ímpar ou par segue a numeração das semanas do calendário (esta é a ${weekLbl(today())}). Toque para editar horário ou dia.</p></div>
  ${O.length?`<div class="sh-sec"><h4>Outras séries</h4><ul class="lst">${O.map(ser).join('')}</ul></div>`:''}
@@ -2224,7 +2227,7 @@ const FORMS={
   if(!title||!date)return;
   const notes=($('#tfNotes')?.value||'').trim();
   const skipC=mode==='editTask'||mode==='editSeries'?f.dataset.id:null;const cf=conflictsFor(date,time,end,skipC);const warnC=cf.length?` ⚠ Coincide com ${cf.join(' e ')}.`:'';
-  if(mode==='new'&&/^\s*plant[aã]o/i.test(title)){const kind=/porta/i.test(title)?'porta':'tutora';const x={date,start:time||'07:00',end:time?(end||m2t((toMin(time)+720)%1440)):'19:00',kind,v12:S.settings.rates[kind],rec:['weekly','odd','even'].includes(rec)?rec:'none'};addShiftFromText(x);save('shifts','rules');closeSheet();toast('Salvo como plantão: '+shiftLine(x));return}
+  if(mode==='new'&&/^\s*plant[aã]o/i.test(title)){const kind=/porta/i.test(title)?'porta':/enfermaria/i.test(title)?'enfermaria':'tutora';const x={date,start:time||'07:00',end:time?(end||m2t((toMin(time)+720)%1440)):'19:00',kind,v12:S.settings.rates[kind],rec:['weekly','odd','even'].includes(rec)?rec:'none'};addShiftFromText(x);save('shifts','rules');closeSheet();toast('Salvo como plantão: '+shiftLine(x));return}
   if(mode==='new'){
    if(rec==='none')S.tasks.push({id:nid(),title,type,date,time,end,notes,done:false,created:Date.now(),...(endDate?{endDate,fixed:true}:{})});
    else S.series.push({id:nid(),title,type,time,end,notes,start:date,rule:rec,skip:[],done:[]});
@@ -2238,7 +2241,7 @@ const FORMS={
  shift:f=>{
   const id=f.dataset.id,date=$('#sfDate').value,start=$('#sfStart').value,end=$('#sfEnd').value,kind=$('#sfKind').value;
   if(!date||!start||!end)return;
-  const place=$('#sfPlace')?.value||'';
+  let place=$('#sfPlace')?.value||'';if(!place&&kind==='enfermaria'&&S.settings.places.some(p=>p.id==='enf'))place='enf';
   if(id){const s=S.shifts.find(x=>x.id===id);if(!s)return;if(s.kind!==kind)s.v12=S.settings.rates[kind];Object.assign(s,{date,start,end,kind,notes:($('#sfNotes')?.value||'').trim()});if(place)s.place=place;else delete s.place}
   else{const rep=+($('#sfRep')?.value||0);for(let i=0;i<=rep;i++)S.shifts.push({id:nid(),date:addD(date,7*i),start,end,kind,notes:($('#sfNotes')?.value||'').trim(),v12:S.settings.rates[kind],...(place?{place}:{})})}
   save('shifts');closeSheet();toast(id?'Plantão atualizado.':'Plantão salvo.');
@@ -2276,7 +2279,7 @@ const FORMS={
  fixedNew:f=>{const v=parseBRL($('#fxV').value);const name=$('#fxName').value.trim();const from=$('#fxFrom').value;if(!name||!(v>=0)||!from){toast('Informe nome, valor e mês.');return}S.money.fixed.push({id:nid(),name,hist:[{from,v}]});save('money');closeSheet()},
  fixedVal:f=>{const fx=S.money.fixed.find(x=>x.id===f.dataset.id);const v=parseBRL($('#fxNV').value);const from=$('#fxNFrom').value;if(!fx||!(v>=0)||!from){toast('Informe valor e mês.');return}fx.hist=fx.hist.filter(e=>e.from!==from).concat({from,v});save('money');fixedSheet(fx);toast(`Novo valor vale a partir de ${mShort(from)}.`)},
  fixedName:f=>{const fx=S.money.fixed.find(x=>x.id===f.dataset.id);const n=$('#fxNN').value.trim();if(!fx||!n)return;fx.name=n;save('money');fixedSheet(fx)},
- rates:f=>{const a=parseBRL($('#rtT').value),b=parseBRL($('#rtP').value);if(!(a>0)||!(b>0)){toast('Valores inválidos.');return}S.settings.rates={tutora:a,porta:b};save('settings');toast('Valores salvos.');settingsSheet()},
+ rates:f=>{const a=parseBRL($('#rtT').value),b=parseBRL($('#rtP').value),c=parseBRL($('#rtE').value);if(!(a>0)||!(b>0)||!(c>0)){toast('Valores inválidos.');return}S.settings.rates={tutora:a,porta:b,enfermaria:c};save('settings');toast('Valores salvos.');settingsSheet()},
  aiQ:()=>{const q=(D.aiQTxt||'').trim();if(!q)return;aiText('q',`${PERSONA}\n\nCONTEXTO:\n${aiContext()}\n\nPERGUNTA DELA: ${q}\n\nResponda de forma objetiva usando os dados acima (energia, plantões, capacidade, dinheiro). Se faltar informação, diga qual. Até 180 palavras.`)},
  aiCmd:async()=>{
   const q=(D.aiCmdTxt||'').trim();if(!q||!sampleFn)return;
