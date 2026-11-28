@@ -542,6 +542,7 @@ function fixShape(){
  for(const k of KEYS) if(S[k]==null||typeof S[k]!==typeof d[k]) S[k]=d[k];
  S.settings.types=Object.assign(JSON.parse(JSON.stringify(DEF_TYPES)),S.settings.types||{});
  S.settings.rates=Object.assign({tutora:2200,porta:2000},S.settings.rates||{});
+ if(!Array.isArray(S.settings.places))S.settings.places=[{id:'ps',name:'Pronto-socorro',c:'#e5484d'},{id:'enf',name:'Enfermaria',c:'#3b82f6'}];
  for(const k of ['exp','fixed','inv']) if(!Array.isArray(S.money[k])) S.money[k]=[];
  for(const k of ['vip','mute'])if(!Array.isArray(S.mail[k]))S.mail[k]=[];
  if(!S.money.close||typeof S.money.close!=='object'||Array.isArray(S.money.close))S.money.close={};
@@ -837,13 +838,25 @@ function reschedule(){
 /* ---------- plantões fixos (semanas ímpares/pares) ---------- */
 // regras antigas (A/B quinzenal) são migradas: refaz os plantões futuros pela paridade do calendário
 function regenRules(){const t=today();let ch=false;for(const r of S.rules)if(r.regen){S.shifts=S.shifts.filter(x=>!(x.rule===r.id&&x.date>t));r.upto=t;delete r.regen;ch=true}if(ch)save('rules','shifts')}
+// local do plantão (pronto-socorro, enfermaria…), cada um com sua cor
+const placeOf=s=>s&&s.place?S.settings.places.find(p=>p.id===s.place)||null:null;
+const shiftColor=s=>(placeOf(s)||{}).c||T('plantao').c;
+const itColor=it=>it.k==='shift'?shiftColor(it.o):T(it.type).c;
+const placeOpts=sel=>`<option value="">Sem local</option>${S.settings.places.map(p=>`<option value="${p.id}" ${p.id===sel?'selected':''}>${h(p.name)}</option>`).join('')}`;
+function placesSheet(){
+ sheet('Locais de plantão',`<p class="small muted" style="margin:0 0 8px">Cada local tem uma cor no calendário de plantões e na agenda.</p>
+ <ul class="lst">${S.settings.places.map(p=>`<li><input type="color" class="in" style="width:44px;height:36px;padding:2px" value="${p.c}" data-place-c="${p.id}" aria-label="Cor de ${h(p.name)}"><input class="in grow" value="${h(p.name)}" data-place-n="${p.id}" aria-label="Nome do local"><button class="btn sm danger" data-a="placeDel" data-id="${p.id}">Excluir</button></li>`).join('')}</ul>
+ <form class="inline-form" data-f="placeAdd" style="margin-top:10px"><label class="field w2"><span>Novo local</span><input class="in" id="plN" placeholder="Ex.: UTI, Ambulatório" required></label><label class="field"><span>Cor</span><input class="in" type="color" id="plC" value="#30a46c" style="height:40px;padding:2px"></label><button class="btn pri">Adicionar</button></form>
+ <div class="btns"><button class="btn" data-a="closeSheet">Pronto</button></div>`,false,'places');
+ liveSheet=placesSheet;
+}
 function genShifts(to){
  let hz=addD(today(),400);if(to&&to>hz)hz=to;let ch=false;
  for(const r of S.rules){
   let d=r.upto?addD(r.upto,1):r.start;if(d<r.start)d=r.start;
   const off=diffD(r.start,d)%7;if(off)d=addD(d,7-off);
   const lim=r.until&&addD(r.until,-1)<hz?addD(r.until,-1):hz;
-  while(d<=lim){if((r.par==='all'||isoPar(d)===r.par)&&!(r.skip||[]).includes(d)){const id=r.id+'-'+d;if(!S.shifts.some(x=>x.id===id)){S.shifts.push({id,date:d,start:r.t0,end:r.t1,kind:r.kind,v12:S.settings.rates[r.kind],rule:r.id});ch=true}}d=addD(d,7)}
+  while(d<=lim){if((r.par==='all'||isoPar(d)===r.par)&&!(r.skip||[]).includes(d)){const id=r.id+'-'+d;if(!S.shifts.some(x=>x.id===id)){S.shifts.push({id,date:d,start:r.t0,end:r.t1,kind:r.kind,v12:S.settings.rates[r.kind],rule:r.id,...(r.place?{place:r.place}:{})});ch=true}}d=addD(d,7)}
   if(!r.upto||r.upto<lim){r.upto=lim;ch=true}
  }
  if(ch)save('rules','shifts');
@@ -862,6 +875,7 @@ function ruleForm(r){
   <div class="grid2"><label class="field"><span>Semana</span><select class="in" id="rfWk"><option value="odd" ${o.par==='odd'?'selected':''}>Ímpar</option><option value="even" ${o.par==='even'?'selected':''}>Par</option><option value="all" ${o.par==='all'?'selected':''}>Todas</option></select></label>
   <label class="field"><span>Dia</span><select class="in" id="rfWd">${['segunda','terça','quarta','quinta','sexta','sábado','domingo'].map((n,i)=>`<option value="${i}" ${ruleWd(o)===i?'selected':''}>${n}</option>`).join('')}</select></label></div>
   <div class="grid2"><label class="field"><span>Início</span><input class="in" type="time" id="rfT0" value="${o.t0}" required></label><label class="field"><span>Fim</span><input class="in" type="time" id="rfT1" value="${o.t1}" required></label></div>
+  <label class="field"><span>Local</span><select class="in" id="rfPlace">${placeOpts(o.place||'')}</select></label>
   <label class="field"><span>Tipo</span><select class="in" id="rfKind"><option value="tutora" ${o.kind==='tutora'?'selected':''}>Tutora</option><option value="porta" ${o.kind==='porta'?'selected':''}>Porta</option></select></label>
   <p class="tiny faint" style="margin:0">${r?'A mudança vale de hoje em diante; plantões passados ficam como estão.':'Os plantões são criados nas semanas ímpares ou pares do calendário pelos próximos 6 meses e renovados sozinhos.'}</p>
   <div class="btns"><button class="btn pri">Salvar</button>${r?`<button type="button" class="btn danger" data-a="endRule" data-id="${r.id}">Encerrar (mantém os passados)</button>`:''}</div></form>`);
@@ -1036,7 +1050,7 @@ function cWeek(){
  <div class="days">${days.join('')}</div></section>`;
 }
 function chipHTML(it){
- const c=T(it.type).c;
+ const c=itColor(it);
  const dattr=`data-k="${it.k}" data-id="${it.id}"`;
  if(it.k==='shift')return `<div class="chip shift nock" style="--c:${c}"><button class="lb" data-a="open" ${dattr} data-day="${it.o.date}"><t>${h(chipLabel(it))}</t></button></div>`;
  return `<div class="chip ${it.done?'done':it.missed?'missed':''}" style="--c:${c}"><button class="ck" data-a="cycle" ${dattr} data-day="${it.day}" aria-label="${it.done?'Feito; tocar marca como não realizada':it.missed?'Não realizada; tocar limpa':'Marcar como feito'}: ${h(chipLabel(it))}"><i></i></button><button class="lb" data-a="open" ${dattr} data-day="${it.day}">${it.time?`<em class="num">${hm(it.time)}</em>`:''}<t>${h(chipLabel(it))}</t></button></div>`;
@@ -1047,15 +1061,15 @@ itemsOn=function(ds){const l=_io(ds);for(const it of l)it.day=ds;return l};
 
 // mini-calendário só com os dias de plantão
 let shM=ym(today());
-function cShiftCal(){const m=shM,start=monday(m+'-01'),t=today();let cells='',n=0,hrs=0,val=0;
+function cShiftCal(){const m=shM,start=monday(m+'-01'),t=today();let cells='',n=0,hrs=0,val=0;const usedPl={};
  for(let i=0;i<42;i++){const ds=addD(start,i);if(i>=35&&ym(ds)!==m)break;const out=ym(ds)!==m;
   const l=out?[]:S.shifts.filter(x=>x.date===ds).sort((a,b)=>a.start.localeCompare(b.start));
   for(const x of l){n++;hrs+=shiftHours(x);val+=shiftValue(x)}
-  const lab=l.map(x=>`${x.kind==='porta'?'P':'T'} ${+x.start.slice(0,2)}–${+x.end.slice(0,2)}`).join(' ');
-  cells+=`<button class="${out?'out':''} ${l.length?'on':''} ${ds<t?'past':''} ${ds===t?'today':''}" ${out?'tabindex="-1" aria-hidden="true"':`data-a="shiftDay" data-ds="${ds}" aria-label="${dLong(ds)}${l.length?', editar plantão '+l.map(x=>kindName(x.kind)+' '+hm(x.start)+' a '+hm(x.end)).join(', '):''}"`}><span class="num">${P(ds).getDate()}</span>${l.length?`<small>${lab}</small>`:''}</button>`}
+  const lab=l.map(x=>`${x.kind==='porta'?'P':'T'} ${+x.start.slice(0,2)}–${+x.end.slice(0,2)}`).join(' ');for(const x of l){const pl=placeOf(x);if(pl)usedPl[pl.id]=pl}
+  cells+=`<button class="${out?'out':''} ${l.length?'on':''} ${ds<t?'past':''} ${ds===t?'today':''}"${l.length?` style="--sh:${shiftColor(l[0])}${l.length>1&&shiftColor(l[1])!==shiftColor(l[0])?`;background:linear-gradient(135deg,color-mix(in srgb,${shiftColor(l[0])} 22%,var(--surface)) 50%,color-mix(in srgb,${shiftColor(l[1])} 22%,var(--surface)) 50%)`:''}"`:''} ${out?'tabindex="-1" aria-hidden="true"':`data-a="shiftDay" data-ds="${ds}" aria-label="${dLong(ds)}${l.length?', editar plantão '+l.map(x=>kindName(x.kind)+' '+hm(x.start)+' a '+hm(x.end)).join(', '):''}"`}><span class="num">${P(ds).getDate()}</span>${l.length?`<small>${lab}</small>`:''}</button>`}
  return `<section class="card" aria-label="Plantões do mês" style="--sh:${T('plantao').c}"><div class="mc-h"><b>Plantões · ${MOL[+m.slice(5)-1]}</b><div class="wk-nav"><button class="icon-btn" data-a="shM" data-v="-1" aria-label="Mês anterior">${ico('l')}</button><button class="icon-btn" data-a="shM" data-v="1" aria-label="Próximo mês">${ico('r')}</button></div></div>
  <div class="mc shc">${['seg','ter','qua','qui','sex','sáb','dom'].map(w=>`<span class="wd">${w}</span>`).join('')}${cells}</div>
- <div class="legend" style="justify-content:space-between"><span><b class="num">${n}</b>&nbsp;plantões · ${Math.round(hrs)} h</span><span class="num">${brl0(val)}</span></div><p class="tiny faint" style="margin:2px 0 0">T = Tutora · P = Porta · toque num dia para editar ou adicionar plantão</p></section>`}
+ <div class="legend" style="justify-content:space-between"><span><b class="num">${n}</b>&nbsp;plantões · ${Math.round(hrs)} h</span><span class="num">${brl0(val)}</span></div>${Object.values(usedPl).length?`<div class="legend" style="margin-top:4px">${Object.values(usedPl).map(p=>`<span><i style="background:${p.c}"></i>${h(p.name)}</span>`).join('')}</div>`:''}<p class="tiny faint" style="margin:2px 0 0">T = Tutora · P = Porta · toque num dia para editar ou adicionar plantão · <button class="link" data-a="places">cores dos locais</button></p></section>`}
 function cCal(){
  const first=P(calM+'-01');const start=monday(ymd(first));const t=today();const wkEnd=addD(wk,6);
  let cells='';
@@ -1480,7 +1494,7 @@ function vResumo(){
   <div class="stat"><div class="k">Trabalhados</div><div class="v">${r.sh.nd}<span class="faint" style="font-size:15px"> / ${r.sh.n}</span></div><div class="s">previstos na semana</div></div>
   <div class="stat"><div class="k">Horas</div><div class="v">${Math.round(r.sh.hd)} h</div><div class="s">de ${Math.round(r.sh.h)} h previstas</div></div>
   <div class="stat"><div class="k">Valor</div><div class="v">${brl0(r.sh.vd)}</div><div class="s">de ${brl0(r.sh.v)} previsto</div></div></div></section>
- <section class="card"><div class="card-h"><h3>Marcar como feito</h3></div>${list.length?`<ul class="lst">${list.map(it=>`<li><span class="dot" style="background:${T(it.type).c}"></span><button class="grow" data-a="open" data-k="${it.k}" data-id="${it.id}" data-day="${it.day}"><b>${h(it.type==='estudo'?'Estudo · '+it.title:it.title)}</b><span class="tiny faint">${dLabel(it.day)}${it.time?' · '+hm(it.time):''}</span></button><span class="st2">${stBtns(it,it.day)}</span></li>`).join('')}</ul>`:'<p class="empty">Sem treinos ou estudos nesta semana.</p>'}</section>
+ <section class="card"><div class="card-h"><h3>Marcar como feito</h3></div>${list.length?`<ul class="lst">${list.map(it=>`<li><span class="dot" style="background:${itColor(it)}"></span><button class="grow" data-a="open" data-k="${it.k}" data-id="${it.id}" data-day="${it.day}"><b>${h(it.type==='estudo'?'Estudo · '+it.title:it.title)}</b><span class="tiny faint">${dLabel(it.day)}${it.time?' · '+hm(it.time):''}</span></button><span class="st2">${stBtns(it,it.day)}</span></li>`).join('')}</ul>`:'<p class="empty">Sem treinos ou estudos nesta semana.</p>'}</section>
  <section class="card"><div class="card-h"><h3>Últimas 8 semanas</h3></div><div class="tbl-w"><table><thead><tr><th>Semana</th><th>Acad.</th><th>Yoga</th><th>Estudo</th><th>Plantões</th><th>Horas</th><th>Valor</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></section>
  </div>`;
 }
@@ -1871,6 +1885,7 @@ function shiftForm(s,ds){
   <label class="field"><span>Tipo</span><select class="in" id="sfKind" data-calc><option value="tutora" ${o.kind==='tutora'?'selected':''}>Tutora · ${brl0(S.settings.rates.tutora)}/12 h</option><option value="porta" ${o.kind==='porta'?'selected':''}>Porta · ${brl0(S.settings.rates.porta)}/12 h</option></select></label></div>
   <div class="grid2"><label class="field"><span>Início</span><input class="in" type="time" id="sfStart" value="${o.start}" required data-calc></label>
   <label class="field"><span>Fim</span><input class="in" type="time" id="sfEnd" value="${o.end}" required data-calc></label></div>
+  <label class="field"><span>Local <button type="button" class="link" data-a="places">editar locais e cores</button></span><select class="in" id="sfPlace">${placeOpts(o.place||'')}</select></label>
   <div class="seg" role="group" aria-label="Atalhos">${[['07:00','19:00','12 h dia'],['19:00','07:00','12 h noite'],['07:00','13:00','6 h'],['07:00','07:00','24 h']].map(([a,b,l])=>`<button type="button" data-a="sfQuick" data-s="${a}" data-e="${b}">${l}</button>`).join('')}</div>
   ${s?'':`<label class="field"><span>Repetir nas próximas semanas</span><select class="in" id="sfRep">${[0,1,2,3,4,6,8,12].map(n=>`<option value="${n}">${n===0?'Não repetir':`Mais ${n} semana${n>1?'s':''}`}</option>`).join('')}</select></label>`}
   <label class="field"><span>Notas (opcional)</span><textarea class="in" id="sfNotes" rows="2" placeholder="Ex.: troca com colega, setor, observações">${h(o.notes||'')}</textarea></label>
@@ -1897,9 +1912,9 @@ function dayPanel(ds){
  const its=itemsOn(ds),a=availOf(ds),e=S.energy[ds];
  const rows=its.map(it=>{
   const tm=it.k==='shift'?`${hm(it.o.start)}–${hm(it.o.end)}`:it.time?hm(it.time)+(it.o.end&&it.o.end>it.time?'–'+hm(it.o.end):''):'dia todo';
-  const title=it.k==='shift'?`Plantão ${kindName(it.o.kind)}`:it.type==='estudo'?`Estudo · ${it.title}`:it.title;
+  const title=it.k==='shift'?`Plantão ${kindName(it.o.kind)}${placeOf(it.o)?' · '+placeOf(it.o).name:''}`:it.type==='estudo'?`Estudo · ${it.title}`:it.title;
   const hasN=it.o&&(it.o.notes||(it.o.files||[]).length)&&it.k!=='gcal';const sub=(it.missed?'não realizada · ':'')+(hasN?'com notas · ':'')+(it.k==='shift'?`${f1(shiftHours(it.o)).replace(',0','')} h · ${brl(shiftValue(it.o))}${shiftNight(it.o)?' · noturno':''}${it.o.rule?' · fixo':''}${it.done?' · realizado':''}`:it.k==='ser'?`${T(it.type).n} · ${REC[it.o.rule]}`:`${it.span?`dia ${it.span[0]} de ${it.span[1]} · `:''}${T(it.type).n}${it.o.moved?` · remanejada ${it.o.moved}×`:''}`);
-  return `<li><span class="tm">${tm}</span><span class="dot" style="background:${T(it.type).c}"></span><button class="grow" data-a="open" data-k="${it.k}" data-id="${it.id}" data-day="${ds}"><b>${h(title)}</b><span class="tiny faint">${h(sub)}</span></button>${it.k!=='shift'?`<span class="st2">${stBtns(it,ds)}</span>`:''}</li>`;
+  return `<li><span class="tm">${tm}</span><span class="dot" style="background:${itColor(it)}"></span><button class="grow" data-a="open" data-k="${it.k}" data-id="${it.id}" data-day="${ds}"><b>${h(title)}</b><span class="tiny faint">${h(sub)}</span></button>${it.k!=='shift'?`<span class="st2">${stBtns(it,ds)}</span>`:''}</li>`;
  }).join('');
  return `<div class="dp-h">${a?`<span class="pill ${a.cls==='ok'?'ok':a.cls==='full'?'warn':'bad'}">${a.long}</span>`:''}<span>Energia ${e&&e.m?'registrada':'prevista'}: <b class="num">${f1(predict(ds))}</b>${ds<=today()?` <button class="link" data-a="eSheet" data-ds="${ds}">${e&&e.m&&e.n?'editar':'registrar'}</button>`:''}</span>${ds<=today()&&(isStudyDay(ds)||stH(ds)!=null)?`<span>Estudo: <b class="num">${stH(ds)==null?'–':fh1(stH(ds))}</b> <button class="link" data-a="stSheet" data-ds="${ds}">${stH(ds)==null?'anotar':'editar'}</button></span>`:''}<span>${weekLbl(ds)}</span></div>
  ${its.length?`<ul class="lst tl">${rows}</ul>`:'<p class="empty">Dia livre, nada agendado.</p>'}
@@ -1912,7 +1927,7 @@ let MV={m:ym(today()),sel:today(),view:(()=>{try{return localStorage.getItem(LS+
 function monthCell(ds){
  const t=today(),its=itemsOn(ds),a=availOf(ds);
  const lab=it=>it.k==='shift'?`<i>${hm(it.o.start)}–${hm(it.o.end)} </i>Plantão`:`${it.time?`<i>${hm(it.time)} </i>`:''}${h(it.type==='estudo'?'Estudo':it.title)}`;
- const lines=its.slice(0,4).map(it=>`<span style="--c:${T(it.type).c}${(it.done||it.missed)&&it.k!=='shift'?';opacity:.55;text-decoration:line-through':''}">${lab(it)}</span>`).join('')+(its.length>4?`<em>+${its.length-4}</em>`:'');
+ const lines=its.slice(0,4).map(it=>`<span style="--c:${itColor(it)}${(it.done||it.missed)&&it.k!=='shift'?';opacity:.55;text-decoration:line-through':''}">${lab(it)}</span>`).join('')+(its.length>4?`<em>+${its.length-4}</em>`:'');
  return `<button class="mv-c ${a?'av-'+a.cls:''} ${ym(ds)!==MV.m?'out':''} ${ds===t?'today':''} ${ds===MV.sel?'sel':''}" data-a="mvSel" data-ds="${ds}" aria-label="${dLong(ds)}${a?', '+a.long:''}"><span class="mv-top"><span class="mv-n">${P(ds).getDate()}</span>${a?`<span class="av ${a.cls}">${a.short}</span>`:''}</span><span class="mv-it">${lines}</span></button>`;
 }
 // computador: mês detalhado logo abaixo da semana (mesma grade do mês ampliado)
@@ -2042,6 +2057,8 @@ const ACT={
  newTask:el=>taskForm({mode:'new',date:el.dataset.ds||(tab==='semana'&&wk!==monday(today())?wk:today()),type:el.dataset.type||'pessoal'}),
  newShift:el=>shiftForm(null,el&&el.dataset&&el.dataset.ds),
  // calendário de plantões: abre direto a edição do plantão do dia (ou um novo, se não houver)
+ places:()=>placesSheet(),
+ placeDel:el=>{const id=el.dataset.id;if(!el.dataset.armed){el.dataset.armed='1';el.textContent='Confirmar';return}S.settings.places=S.settings.places.filter(p=>p.id!==id);for(const x of S.shifts)if(x.place===id)delete x.place;for(const r of S.rules)if(r.place===id)delete r.place;memo={};save('settings','shifts','rules')},
  shiftDay:el=>{const ds=el.dataset.ds,l=S.shifts.filter(x=>x.date===ds).sort((a,b)=>a.start.localeCompare(b.start));
   if(l.length===1)return shiftForm(l[0]);if(!l.length)return shiftForm(null,ds);
   sheet(cap1(dLong(ds)),`<ul class="lst">${l.map(x=>`<li><span class="dot" style="background:${T('plantao').c}"></span><button class="grow" data-a="editShift" data-id="${x.id}"><b>Plantão ${kindName(x.kind)} · ${hm(x.start)}–${hm(x.end)}</b><span class="tiny faint">${f1(shiftHours(x)).replace(',0','')} h · ${brl(shiftValue(x))}</span></button></li>`).join('')}</ul><div class="btns"><button class="btn sm" data-a="newShift" data-ds="${ds}">+ Outro plantão neste dia</button></div>`)},
@@ -2190,6 +2207,7 @@ document.addEventListener('change',e=>{
  if(el.dataset.color){S.settings.types[el.dataset.color].c=el.value;save('settings')}
  if(el.dataset.a2==='moveTaskInput'&&el.value){ACT.moveTask({dataset:{id:el.dataset.id,ds:el.value}})}
  if(el.id==='esDay'&&el.value)energySheet(el.value);
+ if(el.dataset.placeC||el.dataset.placeN){const p=S.settings.places.find(x=>x.id===(el.dataset.placeC||el.dataset.placeN));if(p){if(el.dataset.placeC)p.c=el.value;else if(el.value.trim())p.name=el.value.trim().slice(0,40);memo={};save('settings')}}
  if(el.id==='stDay'&&el.value)studySheet(el.value);
  if(el.dataset.cmd!=null&&CMD){const o=CMD.ops[+el.dataset.cmd];if(o){o.on=el.checked;render()}}
  if(el.dataset.mw==='on'&&MW){MW.items[+el.dataset.i].on=el.checked;render()}
@@ -2220,15 +2238,16 @@ const FORMS={
  shift:f=>{
   const id=f.dataset.id,date=$('#sfDate').value,start=$('#sfStart').value,end=$('#sfEnd').value,kind=$('#sfKind').value;
   if(!date||!start||!end)return;
-  if(id){const s=S.shifts.find(x=>x.id===id);if(!s)return;if(s.kind!==kind)s.v12=S.settings.rates[kind];Object.assign(s,{date,start,end,kind,notes:($('#sfNotes')?.value||'').trim()})}
-  else{const rep=+($('#sfRep')?.value||0);for(let i=0;i<=rep;i++)S.shifts.push({id:nid(),date:addD(date,7*i),start,end,kind,notes:($('#sfNotes')?.value||'').trim(),v12:S.settings.rates[kind]})}
+  const place=$('#sfPlace')?.value||'';
+  if(id){const s=S.shifts.find(x=>x.id===id);if(!s)return;if(s.kind!==kind)s.v12=S.settings.rates[kind];Object.assign(s,{date,start,end,kind,notes:($('#sfNotes')?.value||'').trim()});if(place)s.place=place;else delete s.place}
+  else{const rep=+($('#sfRep')?.value||0);for(let i=0;i<=rep;i++)S.shifts.push({id:nid(),date:addD(date,7*i),start,end,kind,notes:($('#sfNotes')?.value||'').trim(),v12:S.settings.rates[kind],...(place?{place}:{})})}
   save('shifts');closeSheet();toast(id?'Plantão atualizado.':'Plantão salvo.');
  },
  rule:f=>{
-  const id=f.dataset.id,wkv=$('#rfWk').value,wd=+$('#rfWd').value,t0=$('#rfT0').value,t1=$('#rfT1').value,kind=$('#rfKind').value;
+  const id=f.dataset.id,wkv=$('#rfWk').value,wd=+$('#rfWd').value,t0=$('#rfT0').value,t1=$('#rfT1').value,kind=$('#rfKind').value,place=$('#rfPlace')?.value||'';
   if(!t0||!t1)return;const start=addD(BASE_PAR[wkv]||BASE_PAR.odd,wd),y=addD(today(),-1);
-  if(id){const r=S.rules.find(x=>x.id===id);if(!r)return;dropFutureRule(r.id);Object.assign(r,{par:wkv,start,t0,t1,kind,upto:y})}
-  else S.rules.push({id:nid(),par:wkv,start,t0,t1,kind,upto:y});
+  if(id){const r=S.rules.find(x=>x.id===id);if(!r)return;dropFutureRule(r.id);Object.assign(r,{par:wkv,start,t0,t1,kind,upto:y});if(place)r.place=place;else delete r.place}
+  else S.rules.push({id:nid(),par:wkv,start,t0,t1,kind,upto:y,...(place?{place}:{})});
   genShifts();save('rules','shifts');settingsSheet();toast('Plantão fixo salvo.');
  },
  cardAdd:f=>{const v=parseBRL(D.cdV);if(!(v>=0)||D.cdV==null||D.cdV===''){toast('Informe o valor da fatura (ex.: 13.000,00).');return}const date=$('#cdDate').value||today();S.card.entries.push({id:nid(),cyc:f.dataset.cyc,date,v,final:$('#cdFinal').checked,ts:Date.now()});D.cdV='';save('card');toast('Fatura registrada.')},
@@ -2242,6 +2261,7 @@ const FORMS={
   if(!(rec>=0)||!(fat>=0)||!(inv>=0)){toast('Preencha os três valores (ex.: 18.500,00).');return}
   S.money={...S.money,close:{...S.money.close,[m]:{rec,fat,inv,fatFin:fat,...(nx!=null?{next:nx}:{}),at:Date.now()}},plan:{...S.money.plan,[m]:{st:inv>0?'done':'skip',at:Date.now()}}};save('money');closeSheet();
   sheet(`Resultado de ${MOL[+m.slice(5)-1]}`,closeResultHTML(m)+`<div class="btns"><button class="btn pri" data-a="closeSheet">Pronto</button><button class="btn" data-a="close25" data-m="${m}">Corrigir valores</button></div>`,false,'close25r')},
+ placeAdd:f=>{const n=$('#plN').value.trim();if(!n)return;S.settings.places.push({id:nid(),name:n.slice(0,40),c:$('#plC').value||'#30a46c'});save('settings');placesSheet()},
  cardInvT:f=>{const v=parseBRL($('#ciT').value);if(!(v>=0)){toast('Valor inválido.');return}S.card.investT=v;save('card');closeSheet();toast('Aporte mensal salvo.')},
  quick:f=>{const ls=String(D.qkTxt||'').split('\n').map(x=>x.trim()).filter(Boolean);if(!ls.length)return;const msgs=[];
   for(const l of ls){const sq=parseShiftText(l);if(sq){const r=addShiftFromText(sq);QK_RECENT.unshift(r);msgs.push(shiftLine(sq));continue}
