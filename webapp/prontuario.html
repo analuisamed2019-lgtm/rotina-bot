@@ -1876,10 +1876,13 @@ function taskForm({mode='new',task=null,ser=null,day=null,date=null,type='pessoa
   <label class="field"><span>Notas (opcional)</span><textarea class="in" id="tfNotes" rows="3" placeholder="Detalhes, endereço, o que levar, links…">${h(o.notes||'')}</textarea></label>
   <div class="grid2">${showRec?`<label class="field"><span>Repetição</span><select class="in" id="tfRec">${Object.entries(REC).filter(([k])=>mode==='new'||k!=='none').map(([k,l])=>`<option value="${k}" ${(ser?ser.rule:'none')===k?'selected':''}>${l}</option>`).join('')}</select></label>`:'<span></span>'}</div>
   ${mode==='new'&&capacity(dt)===0?'<p class="tiny" style="color:var(--warn);margin:0">Esse dia não tem espaço (plantão longo ou energia baixa prevista).</p>':''}
-  <div class="btns"><button class="btn pri">Salvar</button><button type="button" class="btn" data-a="closeSheet">Cancelar</button></div></form>`);
+  <div class="btns"><button class="btn pri">Salvar</button><button type="button" class="btn" data-a="closeSheet">Cancelar</button></div>
+  ${mode==='editTask'?`<div class="sh-sec"><h4>Excluir</h4><div class="btns"><button type="button" class="btn danger" data-a="delTask" data-id="${o.id}">Excluir esta atividade</button></div></div>`
+   :mode==='editSeries'?`<div class="sh-sec"><h4>Excluir</h4><div class="btns"><button type="button" class="btn danger" data-a="endSeries" data-id="${o.id}" data-day="${day&&day>today()?day:today()}">Excluir a partir de ${dLabel(day&&day>today()?day:today())}</button><button type="button" class="btn danger" data-a="delSeries" data-id="${o.id}">Toda a série (inclusive passadas)</button></div></div>`
+   :mode==='editOcc'?`<div class="sh-sec"><h4>Excluir</h4><div class="btns"><button type="button" class="btn danger" data-a="skipOcc" data-id="${o.id}" data-day="${day}">Excluir só este dia</button><button type="button" class="btn danger" data-a="endSeries" data-id="${o.id}" data-day="${day}">Este e os próximos</button><button type="button" class="btn danger" data-a="delSeries" data-id="${o.id}">Toda a série</button></div></div>`:''}</form>`);
  tfConfUpdate();
 }
-function tfConfUpdate(){const el=$('#tfConf');if(!el)return;const f=$('#sheet form');const skip=f&&f.dataset.mode==='editTask'?f.dataset.id:f&&f.dataset.mode==='editSeries'?f.dataset.id:null;
+function tfConfUpdate(){const el=$('#tfConf');if(!el)return;const f=$('#sheet form');const skip=f&&['editTask','editSeries','editOcc'].includes(f.dataset.mode)?f.dataset.id:null;
  const c=conflictsFor($('#tfDate').value,$('#tfTime').value,$('#tfEnd').value,skip);el.textContent=c.length?`⚠ Coincide com ${c.join(' e ')}`:''}
 function shiftForm(s,ds){
  const o=s||{date:ds||today(),start:'07:00',end:'19:00',kind:'tutora'};
@@ -2135,10 +2138,10 @@ const ACT={
  editTask:el=>{const t=findTask(el.dataset.id);if(t)taskForm({mode:'editTask',task:t})},
  editSeries:el=>{const r=S.series.find(x=>x.id===el.dataset.id);if(r)taskForm({mode:'editSeries',ser:r})},
  editOcc:el=>{const r=S.series.find(x=>x.id===el.dataset.id);if(r)taskForm({mode:'editOcc',ser:r,day:el.dataset.day})},
- skipOcc:el=>{const r=S.series.find(x=>x.id===el.dataset.id);if(!r)return;r.skip=[...(r.skip||[]),el.dataset.day];save('series');closeSheet();toast('Pulado só neste dia.')},
- endSeries:el=>{if(!armed(el))return;const r=S.series.find(x=>x.id===el.dataset.id);if(!r)return;if(el.dataset.day<=r.start)S.series=S.series.filter(x=>x!==r);else r.until=el.dataset.day;save('series');closeSheet();toast('Série encerrada a partir deste dia.')},
- delSeries:el=>{if(!armed(el))return;S.series=S.series.filter(x=>x.id!==el.dataset.id);save('series');closeSheet();toast('Série excluída.')},
- delTask:el=>{if(!armed(el))return;S.tasks=S.tasks.filter(x=>x.id!==el.dataset.id);S.notices=S.notices.filter(n=>n.tid!==el.dataset.id);save('tasks','notices');closeSheet();toast('Tarefa excluída.')},
+ skipOcc:el=>{const r=S.series.find(x=>x.id===el.dataset.id);if(!r)return;r.skip=[...(r.skip||[]),el.dataset.day];save('series');closeAll();toast('Excluído só neste dia.')},
+ endSeries:el=>{if(!armed(el))return;const r=S.series.find(x=>x.id===el.dataset.id);if(!r)return;if(el.dataset.day<=r.start)S.series=S.series.filter(x=>x!==r);else r.until=el.dataset.day;save('series');closeAll();toast(`Excluída a partir de ${dLabel(el.dataset.day)}.`)},
+ delSeries:el=>{if(!armed(el))return;S.series=S.series.filter(x=>x.id!==el.dataset.id);save('series');closeAll();toast('Série excluída.')},
+ delTask:el=>{if(!armed(el))return;S.tasks=S.tasks.filter(x=>x.id!==el.dataset.id);S.notices=S.notices.filter(n=>n.tid!==el.dataset.id);save('tasks','notices');closeAll();toast('Atividade excluída.')},
  moveTask:el=>{const t=findTask(el.dataset.id);if(!t)return;t.date=el.dataset.ds;S.notices.forEach(n=>{if(n.tid===t.id)n.seen=true});save('tasks','notices');closeSheet();toast(`Movida para ${dLabel(t.date)}.`)},
  delShift:el=>{if(!armed(el))return;const x=removeShift(el.dataset.id);save('shifts','rules');closeSheet();if(x){const m=ym(x.date);toast(`Plantão de ${dLabel(x.date)} excluído · −${brl(shiftValue(x))} nas entradas de ${MOL[+m.slice(5)-1]} (agora ${brl(monthMoney(m).inc)}).`)}},
  sfQuick:el=>{$('#sfStart').value=el.dataset.s;$('#sfEnd').value=el.dataset.e;calcShift()},
@@ -2228,7 +2231,7 @@ const FORMS={
   const mode=f.dataset.mode,title=$('#tfTitle').value.trim(),type=$('#tfType').value,date=$('#tfDate').value,time=$('#tfTime').value,rec=$('#tfRec')?.value||'none';let end=$('#tfEnd').value;if(!time||end<=time)end='';let endDate=$('#tfEndDate')?.value||'';if(endDate<=date)endDate='';
   if(!title||!date)return;
   const notes=($('#tfNotes')?.value||'').trim();
-  const skipC=mode==='editTask'||mode==='editSeries'?f.dataset.id:null;const cf=conflictsFor(date,time,end,skipC);const warnC=cf.length?` ⚠ Coincide com ${cf.join(' e ')}.`:'';
+  const skipC=mode==='editTask'||mode==='editSeries'||mode==='editOcc'?f.dataset.id:null;const cf=conflictsFor(date,time,end,skipC);const warnC=cf.length?` ⚠ Coincide com ${cf.join(' e ')}.`:'';
   if(mode==='new'&&/^\s*plant[aã]o/i.test(title)){const kind=/porta/i.test(title)?'porta':/enfermaria/i.test(title)?'enfermaria':'tutora';const x={date,start:time||'07:00',end:time?(end||m2t((toMin(time)+720)%1440)):'19:00',kind,v12:S.settings.rates[kind],rec:['weekly','odd','even'].includes(rec)?rec:'none'};addShiftFromText(x);save('shifts','rules');closeSheet();toast('Salvo como plantão: '+shiftLine(x));return}
   if(mode==='new'){
    if(rec==='none')S.tasks.push({id:nid(),title,type,date,time,end,notes,done:false,created:Date.now(),...(endDate?{endDate,fixed:true}:{})});
