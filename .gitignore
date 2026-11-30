@@ -4,3 +4,6 @@ __pycache__/
 *.pyc
 .DS_Store
 .claude/
+
+# PDFs gerados para impressão (dados pessoais; não versionar)
+*.pdf
