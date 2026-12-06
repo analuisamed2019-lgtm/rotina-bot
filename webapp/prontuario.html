@@ -1026,7 +1026,8 @@ function render(){
 function vHome(){
  const notes=cNotes(),week=cWeek(),cal=cCal(),en=cEnergy(),av=cNotices(),st=cStudies(),mo=cMoneyMini(),sl=cStudyLog();
  if(isDesk.matches)return `<div class="home"><div class="stack">${notes}${cFitHome()}${cCmdHome()}${cal}${cShiftCal()}${st}</div><div class="stack">${week}${cMonthDesk()}</div><div class="stack">${sl}${en}${av}${mo}</div></div>`;
- return `<div class="home">${notes}${cFitHome()}${cCmdHome()}${week}<div class="cards">${sl}${av}${en}${cal}${cShiftCal()}${st}${mo}</div></div>`;
+ // celular: notas → mês detalhado (igual ao ampliado) → plantões → avisos → o resto
+ return `<div class="home">${notes}${cMonthDesk()}${cShiftCal()}${av}${week}<div class="cards">${sl}${en}${cFitHome()}${cCmdHome()}${st}${mo}</div></div>`;
 }
 function sortedNotes(){return [...S.notes].sort((a,b)=>(b.pin?1:0)-(a.pin?1:0)||b.upd-a.upd)}
 function noteTime(ts){const d=new Date(ts);return `${d.getDate()} ${MO[d.getMonth()]}, ${pad(d.getHours())}:${pad(d.getMinutes())}`}
