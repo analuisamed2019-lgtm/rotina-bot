@@ -926,7 +926,7 @@ function closeSheet25(m){
  const prevNext=(S.money.close[addM(m,-1)]||{}).next??null;
  sheet(`Fechamento de ${MOL[+m.slice(5)-1]}`,`<form class="sh-b" data-f="close25" data-m="${m}">
  <p class="small muted" style="margin:0">Dia 25: conte quanto entrou de verdade, quanto fechou a fatura anterior, quanto já está a próxima e quanto você investiu. O app mostra se sobrou dinheiro depois de tudo.</p>
- <label class="field"><span>Quanto você recebeu no mês (R$)</span><input class="in" id="c25R" inputmode="decimal" required value="${cl?v(cl.rec):''}" placeholder="${est?'previsto pelos plantões: '+brl0(est.incPlan):''}"></label>
+ <label class="field"><span>Quanto você recebeu no mês (R$)</span><input class="in" id="c25R" inputmode="decimal" required value="${cl?v(cl.rec):''}" placeholder="${est?`previsto (plantões de ${MOL[+est.pm.slice(5)-1]}): `+brl0(est.incPlan):''}"></label>
  <label class="field"><span>Quanto fechou a fatura anterior (R$)</span><input class="in" id="c25F" inputmode="decimal" required value="${cl?v(cl.fat):lastFat!=null?v(lastFat):''}" placeholder="${prevNext!=null?'no dia 25 passado estava '+brl0(prevNext):'0,00'}"></label>
  <label class="field"><span>Quanto já está a fatura do mês que vem (R$)</span><input class="in" id="c25N" inputmode="decimal" value="${cl&&cl.next!=null?v(cl.next):''}" placeholder="0,00 (opcional)"></label>
  <label class="field"><span>Quanto você investiu no mês (R$)</span><input class="in" id="c25I" inputmode="decimal" required value="${cl?v(cl.inv):realInv?v(realInv):''}" placeholder="planejado: ${brl0(S.card.investT)}"></label>
@@ -957,8 +957,9 @@ function cClose25(){
  ${hist.length?`<div class="tbl-w" style="margin-top:10px"><table><thead><tr><th>Mês</th><th>Recebido</th><th>Fixos</th><th>Investido</th><th>Fatura fechada</th><th>Podia gastar</th><th>Sobrou</th><th>Próxima (dia 25)</th></tr></thead><tbody>${hist.join('')}</tbody></table></div>`:`<p class="small muted" style="margin:0">Todo dia 25 o app pergunta quanto entrou, quanto fechou a fatura anterior, quanto já está a próxima e quanto você investiu. Com isso ele mostra se sobrou dinheiro ou se a fatura passou do que dava.</p>`}</section>`;
 }
 function monthMoney(m){
- const sh=S.shifts.filter(s=>ym(s.date)===m);
- const inc=sh.reduce((a,s)=>a+shiftValue(s),0);
+ // plantões trabalhados neste mês (pagos no mês seguinte) e os do mês anterior (pagos neste mês)
+ const sh=S.shifts.filter(s=>ym(s.date)===m),pm=addM(m,-1),shPaid=S.shifts.filter(s=>ym(s.date)===pm);
+ const inc=shPaid.reduce((a,s)=>a+shiftValue(s),0),work=sh.reduce((a,s)=>a+shiftValue(s),0);
  const incDone=sh.filter(shiftDone).reduce((a,s)=>a+shiftValue(s),0);
  const fixed=S.money.fixed.map(f=>({f,v:fixedValue(f,m)})).filter(x=>x.v!=null);
  const fx=fixed.reduce((a,x)=>a+x.v,0);
@@ -977,8 +978,8 @@ function monthMoney(m){
  const fat=cf?cf.v:0,fatFinal=!!(cf&&cf.final),fatOk=!!cf;
  // fechamento do dia 25: o que ela informou (recebido, fatura, investido) substitui as estimativas
  const cl=S.money.close[m];
- if(cl){const ivTotC=ivTot-ivReal+cl.inv;return {sh,inc:cl.rec,incPlan:inc,incDone,fixed,fx,exp,sup,inv,iv:cl.inv,ivReal:cl.inv,ivPending:false,ivSt:cl.inv>0?'done':'skip',ivTot:ivTotC,hrs,fat:fatOf(cl),fatFinal:cl.fatFin!=null,fatOk:true,closed:cl,saldo:cl.rec-fx-cl.inv-fatOf(cl)}}
- return {sh,inc,incPlan:inc,incDone,fixed,fx,exp,sup,inv,iv,ivReal,ivPending,ivSt:st||null,ivTot,hrs,fat,fatFinal,fatOk,saldo:inc-fx-iv-fat};
+ if(cl){const ivTotC=ivTot-ivReal+cl.inv;return {sh,shPaid,work,pm,inc:cl.rec,incPlan:inc,incDone,fixed,fx,exp,sup,inv,iv:cl.inv,ivReal:cl.inv,ivPending:false,ivSt:cl.inv>0?'done':'skip',ivTot:ivTotC,hrs,fat:fatOf(cl),fatFinal:cl.fatFin!=null,fatOk:true,closed:cl,saldo:cl.rec-fx-cl.inv-fatOf(cl)}}
+ return {sh,shPaid,work,pm,inc,incPlan:inc,incDone,fixed,fx,exp,sup,inv,iv,ivReal,ivPending,ivSt:st||null,ivTot,hrs,fat,fatFinal,fatOk,saldo:inc-fx-iv-fat};
 }
 
 /* ---------- UI: estado de navegação ---------- */
@@ -1228,7 +1229,7 @@ function cStudies(){
 function cMoneyMini(){
  const m=monthMoney(ym(today()));
  return `<section class="card" aria-label="Dinheiro do mês"><div class="card-h"><h3>Dinheiro · ${MOL[P(today()).getMonth()]}</h3><button class="link" data-a="tab" data-v="dinheiro">Abrir</button></div>
- <div class="kv"><span>A receber (plantões)</span><b>${brl(m.inc)}</b></div>
+ <div class="kv"><span>Recebe no mês (plantões de ${MOL[+m.pm.slice(5)-1]})</span><b>${brl(m.inc)}</b></div>
  <div class="kv"><span>Gastos fixos</span><b>${brl(m.fx)}</b></div>
  <div class="kv"><span>Fatura do cartão${m.fatOk&&!m.fatFinal?' (parcial)':''}</span><b>${m.fatOk?brl(m.fat):'–'}</b></div>
  <div class="kv"><span>Investido</span><b>${brl(m.iv)}</b></div>
@@ -1549,7 +1550,7 @@ function vMoney(){
  <div class="cols">
  ${cClose25()}
  <section class="card"><div class="card-h"><h3>Plantões</h3><button class="btn sm pri" data-a="newShift">+ Plantão</button></div>
-  <div class="stats" style="margin-bottom:8px"><div class="stat"><div class="k">Previsto</div><div class="v">${brl0(m.incPlan)}</div><div class="s">${sh.length} plantões · ${Math.round(m.hrs)} h</div></div><div class="stat"><div class="k">Já realizado</div><div class="v">${brl0(m.incDone)}</div><div class="s">${sh.filter(shiftDone).length} concluídos</div></div></div>
+  <div class="stats" style="margin-bottom:8px"><div class="stat"><div class="k">Recebe em ${MOL[+cur.slice(5)-1]}</div><div class="v">${brl0(m.incPlan)}</div><div class="s">trabalhado em ${MOL[+m.pm.slice(5)-1]} · ${m.shPaid.length} plantões</div></div><div class="stat"><div class="k">Trabalhado em ${MOL[+cur.slice(5)-1]}</div><div class="v">${brl0(m.work)}</div><div class="s">${sh.length} plantões · ${Math.round(m.hrs)} h · recebe em ${MOL[+addM(cur,1).slice(5)-1]}</div></div></div>
   ${sh.length?`<ul class="lst">${sh.map(s=>`<li><span class="dot" style="background:${T('plantao').c}"></span><button class="grow" data-a="editShift" data-id="${s.id}"><b>${dLabel(s.date)} · ${kindName(s.kind)}</b><span class="tiny faint">${hm(s.start)}–${hm(s.end)} · ${f1(shiftHours(s)).replace(',0','')} h${shiftNight(s)?' · noturno':''}</span></button>${shiftDone(s)?'<span class="pill ok">realizado</span>':''}<span class="v">${brl(shiftValue(s))}</span></li>`).join('')}</ul>`:'<p class="empty">Nenhum plantão neste mês.</p>'}
  </section>
  <section class="card"><div class="card-h"><h3>Supérfluos · anotação</h3><span class="num" style="font-weight:700">${brl(m.sup)}</span></div>
@@ -1569,7 +1570,7 @@ function vMoney(){
 ${cardSection(cur)}
  <section class="card span2" aria-label="Balanço do mês"><div class="card-h"><h3>Balanço de ${mLabel(cur)}</h3></div>
   <div class="row" style="align-items:center;justify-content:space-between"><div><div class="tiny muted">Saldo do mês</div><div class="saldo ${m.saldo>=0?'pos':'neg'}">${brl(m.saldo)}</div></div>
-  <div class="small muted num" style="text-align:right">${brl(inc)} ${m.closed?'recebido (fechamento)':'entradas previstas'}<br>− ${brl(m.fx)} fixos − ${brl(m.fat)} cartão${m.fatOk?(m.fatFinal?'':' (parcial)'):' (sem registro)'} − ${brl(m.iv)} investido${m.ivPending?' (previsto)':''}</div></div>
+  <div class="small muted num" style="text-align:right">${brl(inc)} ${m.closed?'recebido (fechamento)':`a receber (plantões de ${MOL[+m.pm.slice(5)-1]})`}<br>− ${brl(m.fx)} fixos − ${brl(m.fat)} cartão${m.fatOk?(m.fatFinal?'':' (parcial)'):' (sem registro)'} − ${brl(m.iv)} investido${m.ivPending?' (previsto)':''}</div></div>
   <div class="split" role="img" aria-label="Divisão da renda">${seg.filter(s=>s[1]>0).map(s=>`<i style="width:${s[1]/base*100}%;background:var(${s[2]})" title="${s[0]}: ${brl(s[1])}"></i>`).join('')||'<i style="width:100%;background:var(--surface-2)"></i>'}</div>
   <div class="legend" style="margin-top:0">${seg.map(s=>`<span><i style="background:var(${s[2]})"></i>${s[0]} ${brl0(s[1])}${inc>0?` · ${pct(s[1]/inc)}`:''}</span>`).join('')}</div>
   <p class="sentence">${h(sentence)}</p>${hist.some(r=>r.includes('*'))?'<p class="tiny faint" style="margin:4px 0 0">* fatura ainda parcial (não fechada).</p>':''}
@@ -1776,7 +1777,7 @@ function aiContext(){
  {const ci=cardInfo(cycleOf(t));L.push(`\nFATURA DO CARTÃO (fecha ${dLabel(ci.cd)}): ${ci.val!=null?brl(ci.val)+(ci.fin?' (fechada)':' até agora'):'sem registro'}; meta ${ci.meta!=null?brl(ci.meta)+` (renda prevista − fixos − investimento mínimo de ${brl(S.card.investT)})`:'sem renda prevista'}${ci.gap!=null?`; ${ci.gap>=0?'ainda pode gastar '+brl(ci.gap):'passou da meta em '+brl(-ci.gap)}`:''}${ci.proj!=null?`; no ritmo atual fecha em ~${brl(ci.proj)}`:''}.`)}
  {const B=bigGoal();L.push(`\nMETA DE ESTUDO: ${B.g.h} h de ${B.g.from} a ${B.g.to}; feitas ${fh1(B.done)} (${Math.round(B.pct*10)/10}%), precisa de ~${fh1(B.perWeek)} por semana.`)}
  {const ks=Object.keys(S.money.close).sort().slice(-3);if(ks.length)L.push('\nFECHAMENTOS DO DIA 25 (valores reais informados por ela): '+ks.map(k=>{const c=S.money.close[k],fx=monthMoney(k).fx,meta=c.rec-fx-c.inv;return `${mLabel(k)}: recebeu ${brl(c.rec)}, fatura anterior fechou em ${brl(c.fat)}${c.next!=null?`, próxima fatura já em ${brl(c.next)}`:''} (podia ${brl(Math.max(0,meta))}), investiu ${brl(c.inv)}`}).join('; '))}
- L.push(`\nFINANCEIRO DE ${mLabel(ym(t)).toUpperCase()}: entradas previstas ${brl(m.inc)} (${m.sh.length} plantões, ${brl(m.incDone)} já realizados), fixos (pagos fora do cartão) ${brl(m.fx)}, fatura do cartão ${m.fatOk?brl(m.fat)+(m.fatFinal?' (fechada)':' (parcial)'):'sem registro'}, investido ${brl(m.iv)}${m.ivPending?' (aporte mensal previsto, ainda não confirmado)':''}, saldo previsto (entradas − fixos − cartão − investido) ${brl(m.saldo)}. Supérfluos anotados no mês (já incluídos no cartão): ${brl(m.sup)}. Valores por 12 h: Tutora ${brl(S.settings.rates.tutora)}, Porta ${brl(S.settings.rates.porta)}. Não calcular imposto.`);
+ L.push(`\nFINANCEIRO DE ${mLabel(ym(t)).toUpperCase()}: entradas do mês ${brl(m.inc)} (pagamento dos ${m.shPaid.length} plantões de ${mLabel(m.pm)}; os ${m.sh.length} plantões deste mês, ${brl(m.work)}, são pagos no mês seguinte), fixos (pagos fora do cartão) ${brl(m.fx)}, fatura do cartão ${m.fatOk?brl(m.fat)+(m.fatFinal?' (fechada)':' (parcial)'):'sem registro'}, investido ${brl(m.iv)}${m.ivPending?' (aporte mensal previsto, ainda não confirmado)':''}, saldo previsto (entradas − fixos − cartão − investido) ${brl(m.saldo)}. Supérfluos anotados no mês (já incluídos no cartão): ${brl(m.sup)}. Valores por 12 h: Tutora ${brl(S.settings.rates.tutora)}, Porta ${brl(S.settings.rates.porta)}. Não calcular imposto.`);
  return L.join('\n');
 }
 const AI_ERR={not_granted:'Você não autorizou o uso do Claude nesta página.',sampling_disabled:'O Claude não está disponível para esta conta.',rate_limited:'Muitas perguntas seguidas. Tente de novo em alguns minutos.',session_expired:'Sua sessão expirou. Entre de novo no claude.ai.',refused:'O Claude não respondeu a este pedido. Tente reformular.',empty_completion:'A resposta veio vazia. Tente pedir de outro jeito.',invalid_json:'Não consegui ler a resposta. Tente de novo.',prompt_too_large:'O texto é grande demais. Cole uma parte por vez.',image_rejected:'Não consegui usar essa imagem. Tente um print em PNG ou JPG.'};
@@ -2103,7 +2104,7 @@ const ACT={
  cardOpen:el=>{const t=today();cardSheet(el.dataset.cyc||cycleOf(t),!!el.dataset.final)},
  cardDel:el=>{if(!armed(el))return;S.card.entries=S.card.entries.filter(e=>e.id!==el.dataset.id);save('card')},
  cardMeta:el=>{const cyc=el.dataset.cyc,b=cardBudget(cyc);sheet('Meta da fatura',`<div class="sh-sec"><p class="small muted" style="margin:0">A meta muda sozinha a cada mês: é o que sobra da renda depois dos fixos e do investimento.</p>
-  <div class="kv"><span>Plantões previstos em ${MOL[+cyc.slice(5)-1]}</span><b>${brl(b.inc)}</b></div><div class="kv"><span>− Gastos fixos</span><b>${brl(b.fx)}</b></div><div class="kv"><span>− Investimento${b.pend?' (previsto)':''}</span><b>${brl(b.inv)}</b></div><div class="kv total"><span>= Meta da fatura</span><b>${b.meta!=null?brl(b.meta):'–'}</b></div></div>
+  <div class="kv"><span>Recebe em ${MOL[+cyc.slice(5)-1]} (plantões de ${MOL[+addM(cyc,-1).slice(5)-1]})</span><b>${brl(b.inc)}</b></div><div class="kv"><span>− Gastos fixos</span><b>${brl(b.fx)}</b></div><div class="kv"><span>− Investimento${b.pend?' (previsto)':''}</span><b>${brl(b.inv)}</b></div><div class="kv total"><span>= Meta da fatura</span><b>${b.meta!=null?brl(b.meta):'–'}</b></div></div>
   <form class="sh-sec" data-f="cardInvT"><h4>Aporte mensal planejado</h4><div class="row"><label class="field"><input class="in" id="ciT" inputmode="decimal" value="${String(S.card.investT).replace('.',',')}" aria-label="Aporte mensal planejado (R$)"></label><button class="btn pri">Salvar</button></div><p class="tiny faint" style="margin:0">Se a renda prevista mudar (plantão extra ou cancelado), a meta acompanha.</p></form>`)},
  newExp:()=>sheet('Gasto supérfluo',`<form class="sh-b" data-f="expSheet"><label class="field"><span>Nome</span><input class="in" id="esName" required placeholder="Ex.: café"></label><div class="grid2"><label class="field"><span>Valor (R$)</span><input class="in" id="esV" inputmode="decimal" required placeholder="0,00"></label><label class="field"><span>Data</span><input class="in" type="date" id="esDate" value="${today()}" required></label></div><div class="btns"><button class="btn pri">Adicionar</button></div></form>`),
  wk:el=>{const v=+el.dataset.v;wk=v===0?monday(today()):addD(wk,7*v);calM=ym(addD(wk,3));render()},
@@ -2144,7 +2145,7 @@ const ACT={
  delSeries:el=>{if(!armed(el))return;S.series=S.series.filter(x=>x.id!==el.dataset.id);save('series');closeAll();toast('Série excluída.')},
  delTask:el=>{if(!armed(el))return;S.tasks=S.tasks.filter(x=>x.id!==el.dataset.id);S.notices=S.notices.filter(n=>n.tid!==el.dataset.id);save('tasks','notices');closeAll();toast('Atividade excluída.')},
  moveTask:el=>{const t=findTask(el.dataset.id);if(!t)return;t.date=el.dataset.ds;S.notices.forEach(n=>{if(n.tid===t.id)n.seen=true});save('tasks','notices');closeSheet();toast(`Movida para ${dLabel(t.date)}.`)},
- delShift:el=>{if(!armed(el))return;const x=removeShift(el.dataset.id);save('shifts','rules');closeSheet();if(x){const m=ym(x.date);toast(`Plantão de ${dLabel(x.date)} excluído · −${brl(shiftValue(x))} nas entradas de ${MOL[+m.slice(5)-1]} (agora ${brl(monthMoney(m).inc)}).`)}},
+ delShift:el=>{if(!armed(el))return;const x=removeShift(el.dataset.id);save('shifts','rules');closeSheet();if(x){const m=addM(ym(x.date),1);toast(`Plantão de ${dLabel(x.date)} excluído · −${brl(shiftValue(x))} no que entra em ${MOL[+m.slice(5)-1]} (agora ${brl(monthMoney(m).inc)}).`)}},
  sfQuick:el=>{$('#sfStart').value=el.dataset.s;$('#sfEnd').value=el.dataset.e;calcShift()},
  // desfaz o remanejamento: volta a atividade para o dia original e marca como não realizada
  // fiz, só não marquei: volta para o dia original como concluída
